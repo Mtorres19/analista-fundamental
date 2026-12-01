@@ -192,9 +192,15 @@ def test_forecast_reverts_to_mean():
 def test_dashboard_page():
     import json
 
+    from equity.dcf import value
+    from equity.report import site_card
     from macro.dashboard import build_dashboard
-    page = build_dashboard("2026-06-30", fetch=fake_fetch, weo_fetch=fake_weo, options=no_options)
+    from tests.test_equity import A, FIN, MKT
+    cards = [site_card(value(FIN, m, A, "2026-06-30"), A, {"sector": "Prueba"}) for m in (MKT, MKT.model_copy(update={"price": 20.0}))]
+    page = build_dashboard("2026-06-30", fetch=fake_fetch, weo_fetch=fake_weo, options=no_options, companies=cards)
     data = json.loads(page.split('type="application/json">')[1].split("</script>")[0])
+    assert [c["verdict"] for c in data["companies"]] == ["comprar", "vender"]      # best upside first
+    assert data["companies"][0]["thesis"] and data["companies"][0]["quality"]["light"] in ("good", "warn", "bad")
     assert {"Mundo", "EE.UU.", "México", "Supuestos"} <= data["reasons"].keys()
     assert {"US_infl", "MX_fx", "brent", "vix"} <= data["charts"].keys()
     assert all(f["ensemble"] is not None for f in data["forecasts"])

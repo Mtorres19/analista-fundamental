@@ -71,6 +71,37 @@ def against_consensus(v: Valuation) -> list[str]:
     return out + [""]
 
 
+LIGHT = {"good": "verde", "warn": "ámbar", "bad": "rojo"}
+
+
+def quality_lines(v: Valuation) -> list[str]:
+    q = v.quality
+    if not q:
+        return []
+    return ["## Calidad contable", "",
+            f"Semáforo **{LIGHT[q['light']]}**" + (f": {'; '.join(q['concerns'])}." if q["concerns"] else "."), "",
+            "| Señal | Valor | Bien si |", "| --- | --- | --- |",
+            f"| Piotroski F | {q['piotroski']} de {q['piotroski_tests']} | 6 o más |",
+            f"| Altman Z'' | {_n(q['altman_z2'], 2)} | más de 2.6 |",
+            f"| Devengos / activos | {_p(q['accruals'])} | menos de 5% |",
+            f"| Flujo libre / utilidad (3 años) | {_p(q['cash_conversion'])} | más de 60% |",
+            f"| Deuda neta / EBITDA | {_n(q['net_debt_ebitda'], 1, 'x')} | menos de 3x |", ""]
+
+
+def site_card(v: Valuation, a: MarketAssumptions, cfg: dict) -> dict:
+    """What the site's Empresas list and ficha show: numbers, the three-line thesis and the risks, nothing else."""
+    x, c = v.inputs, v.consensus
+    return {"ticker": v.ticker, "name": v.name, "market": a.market, "sector": cfg.get("sector", ""), "currency": v.currency,
+            "as_of": v.as_of, "ttm_end": v.ttm_end, "price": x.price, "value": v.value_per_share, "upside": v.upside,
+            "scenarios": {k: (s if s == s else None) for k, s in v.scenarios.items()},   # NaN is not valid JSON
+            "margin_required": v.margin_required, "verdict": v.verdict, "verdict_note": v.verdict_note,
+            "comparables": v.comparables, "quality": v.quality, "health": v.health,
+            "consensus": None if c is None else {"low": c.target_low, "median": c.target_median, "high": c.target_high},
+            "wacc": x.wacc, "growth": x.growth, "terminal_growth": x.terminal_growth, "margin": x.margin, "beta": x.beta,
+            "terminal_share": v.pv_terminal / v.enterprise_value, "implied_growth": v.implied_growth,
+            "thesis": thesis(v), "risks": risks(v, a)}
+
+
 def render(v: Valuation, a: MarketAssumptions) -> str:
     x, h = v.inputs, v.health
     hist = [f"| {y[:4]} | {_m(r, 0)} | {_p(mg)} |" for y, r, mg in
@@ -83,7 +114,10 @@ def render(v: Valuation, a: MarketAssumptions) -> str:
         f"# {v.name} ({v.ticker}): {VERDICT[v.verdict]}", "",
         f"Corte {v.as_of}. Cifras en {v.currency}"
         + (f"; base de ingresos: últimos doce meses al {v.ttm_end}" if v.ttm_end else "") + ". No es recomendación de inversión.", "",
-        f"**Valor por acción {_m(v.value_per_share)} vs precio {_m(x.price)} ({v.upside:+.1%}).**", "",
+        f"**Valor por acción {_m(v.value_per_share)} vs precio {_m(x.price)} ({v.upside:+.1%}).** "
+        f"Rango: {_m(v.scenarios.get('bajista'))} (bajista) a {_m(v.scenarios.get('alcista'))} (alcista); "
+        f"para comprar pedimos {v.margin_required:.0%} de potencial.", "",
+        *([v.verdict_note, ""] if v.verdict_note else []),
         "## Tesis", "", *[f"{i}. {t}" for i, t in enumerate(thesis(v), 1)], "",
         "## Valuación", "",
         "| Supuesto | Valor |", "| --- | --- |",
@@ -102,7 +136,7 @@ def render(v: Valuation, a: MarketAssumptions) -> str:
         f"- Margen de flujo libre {_p(h['fcf_margin'])}; ROIC {_p(h['roic'])}; caja neta {_m(h['net_cash'], 0)}.",
         f"- Cobertura de intereses {_x(h['interest_coverage'])}; inversión {_p(h['capex_to_revenue'])} de ingresos; "
         f"compensación en acciones {_p(h['sbc_to_revenue'])}.", "",
-        "## Sensibilidad", "", "Valor por acción según WACC (filas) y crecimiento de los años 1-5 (columnas).", "",
+        *quality_lines(v), "## Sensibilidad", "", "Valor por acción según WACC (filas) y crecimiento de los años 1-5 (columnas).", "",
         "| | −5 pp | base | +5 pp |", "| --- | --- | --- | --- |", *sens, "",
         "## Riesgos", "", *[f"- {r}" for r in risks(v, a)], "",
         "## Supuestos macro", "",
@@ -113,6 +147,10 @@ def render(v: Valuation, a: MarketAssumptions) -> str:
 
 def _p(v: float | None) -> str:
     return "—" if v is None else f"{v * 100:.1f}%"
+
+
+def _n(v: float | None, decimals: int, unit: str = "") -> str:
+    return "—" if v is None else f"{v:.{decimals}f}{unit}"
 
 
 def _x(v: float | None) -> str:

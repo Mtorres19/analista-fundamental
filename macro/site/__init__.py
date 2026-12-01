@@ -44,7 +44,8 @@ def _js() -> str:
 
 
 def build_dashboard(as_of: str, erp: float | None = None, fetch: sources.Fetch = sources.fetch,
-                    weo_fetch: WeoFetch = sources.imf_weo, options=sources.option_chain) -> str:
+                    weo_fetch: WeoFetch = sources.imf_weo, options=sources.option_chain, companies: list[dict] | None = None) -> str:
+    """companies: the cards `python -m equity lista` writes to empresas.json (Empresas list and ficha)."""
     fetch, weo_fetch = cache(fetch), cache(weo_fetch)  # the report and the charts read the same series once
     r = build_report(as_of, erp=erp, fetch=fetch, weo_fetch=weo_fetch)
     m = build_markets(r, fetch)
@@ -150,6 +151,7 @@ def build_dashboard(as_of: str, erp: float | None = None, fetch: sources.Fetch =
         "markets": _markets_payload(m), "charts": charts, "forecasts": forecasts,
         "specs": _specs(m, n, e, rates), "neutral": _neutral_rows(n), "economy": _economy_payload(e),
         "changes": _changes(kpis), "calendar": _calendar(as_of), "answers": answers, "answer_list": answer_list,
+        "companies": sorted(companies or [], key=lambda c: -c["upside"]),
         "summary": _summary(r, m, n, rates), "rates": _rates_payload(rates, r),
         "g20": {"labels": [k for k, _ in growth], "values": [round(v * 100, 2) for _, v in growth],
                 "year": r.world.year},

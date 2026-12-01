@@ -35,6 +35,7 @@ FLOWS = {
     "interest": ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"],
     "sbc": ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"],
     "shares": ["WeightedAverageNumberOfDilutedSharesOutstanding"],
+    "gross_profit": ["GrossProfit"],
 }
 STOCKS = {
     "cash": ["CashCashEquivalentsAndShortTermInvestments", "CashAndCashEquivalentsAtCarryingValue"],
@@ -43,6 +44,12 @@ STOCKS = {
     "debt": ["LongTermDebtNoncurrent", "LongTermDebt", "DebtInstrumentCarryingAmount"],
     "debt_current": ["LongTermDebtCurrent", "DebtCurrent"],
     "equity": ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+    # For the quality scores (Piotroski, Altman); total liabilities fall back to assets - equity when untagged.
+    "assets": ["Assets"],
+    "assets_current": ["AssetsCurrent"],
+    "liabilities_current": ["LiabilitiesCurrent"],
+    "liabilities": ["Liabilities"],
+    "retained_earnings": ["RetainedEarningsAccumulatedDeficit"],
 }
 
 
@@ -178,7 +185,9 @@ YAHOO_ROWS = {
     "da": ["Depreciation And Amortization", "Depreciation Amortization Depletion"], "capex": ["Capital Expenditure"],
     "cfo": ["Operating Cash Flow"], "sbc": ["Stock Based Compensation"], "shares": ["Diluted Average Shares"],
     "cash": ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"],
-    "debt": ["Total Debt"], "equity": ["Stockholders Equity"],
+    "debt": ["Total Debt"], "equity": ["Stockholders Equity"], "gross_profit": ["Gross Profit"],
+    "assets": ["Total Assets"], "assets_current": ["Current Assets"], "liabilities_current": ["Current Liabilities"],
+    "liabilities": ["Total Liabilities Net Minority Interest"], "retained_earnings": ["Retained Earnings"],
 }
 
 

@@ -29,3 +29,15 @@ pytest
 ```
 
 Las series y sus IDs están en `macro/sources.py` (`SERIES`). Si `check` marca una como FALLA, ahí se cambia.
+
+## Capa 2: empresas (`equity/`)
+
+DCF de flujo libre en dos etapas con los supuestos de la capa macro, rango bajista / base / alcista, comparables y una calificación de calidad contable (Piotroski, Altman Z'', devengos, conversión de caja, deuda neta / EBITDA). El veredicto exige un margen de seguridad que crece con el rango, y con calidad en rojo no recomienda comprar.
+
+```bash
+export SEC_USER_AGENT="analista-fundamental tu@correo.com"   # la SEC exige nombre y correo
+python -m equity lista            # valúa watchlist.toml y escribe reportes/empresas/empresas.json
+python -m macro dashboard         # la vista Empresas lee ese archivo (lista y ficha)
+```
+
+En GitHub Actions corre en cada actualización del sitio; necesita el secreto `SEC_USER_AGENT` además de `BANXICO_TOKEN`.
