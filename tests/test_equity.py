@@ -61,7 +61,10 @@ def test_value_verdict_sensitivity_and_implied_growth():
     assert x.growth == pytest.approx(0.10)
     assert x.cost_of_equity == pytest.approx(0.042 + 1.05 * 0.045)
     assert x.wacc < x.cost_of_equity              # cheap debt pulls the WACC down
-    assert v.verdict == ("comprar" if v.upside >= 0.2 else "vender" if v.upside <= -0.15 else "mantener")
+    r = v.margin_required
+    assert 0.10 <= r <= 0.35
+    assert v.verdict == ("comprar" if v.upside >= r else "vender" if v.upside <= -0.75 * r else "mantener")
+    assert v.scenarios["bajista"] < v.scenarios["base"] < v.scenarios["alcista"] and v.scenarios["base"] == v.value_per_share
     s = v.sensitivity
     assert s["+1 pp"]["+0 pp"] < s["+0 pp"]["+0 pp"] < s["-1 pp"]["+0 pp"]       # higher rates, lower value
     assert s["+0 pp"]["-5 pp"] < s["+0 pp"]["+0 pp"] < s["+0 pp"]["+5 pp"]
@@ -97,3 +100,31 @@ def test_ttm_base_and_report_is_spanish_markdown():
     for h in ("# Test Inc (TEST):", "## Tesis", "## Valuación", "## Salud financiera", "## Sensibilidad", "## Riesgos"):
         assert h in text
     assert not re.search(r"\bnan\b", text.lower())
+
+
+def _with(**items):
+    return FIN.model_copy(update={"items": {**FIN.items, **items}})
+
+
+def test_quality_scores():
+    from equity.quality import altman_z2, piotroski, quality
+    f = _with(assets=[300e9, 320e9, 340e9, 360e9], assets_current=[150e9, 160e9, 170e9, 190e9],
+              liabilities_current=[60e9, 62e9, 64e9, 65e9], retained_earnings=[50e9, 60e9, 70e9, 80e9],
+              gross_profit=[50e9, 56e9, 62e9, 70e9])
+    # ROA>0, CFO>0, ROA up, CFO>NI, leverage down, current ratio up, shares flat, gross margin up, turnover up
+    assert piotroski(f) == (9, 9)
+    tl = 360e9 - 260e9
+    assert altman_z2(f) == pytest.approx(6.56 * 125 / 360 + 3.26 * 80 / 360 + 6.72 * 35 / 360 + 1.05 * 260e9 / tl)
+    q = quality(f)
+    assert q["light"] == "good" and q["concerns"] == []
+    assert q["accruals"] == pytest.approx((30e9 - 40e9) / 350e9)
+    assert piotroski(FIN)[1] < 9        # tests without data are skipped, not failed
+
+
+def test_bad_quality_blocks_a_buy():
+    cheap = MKT.model_copy(update={"price": 20.0})
+    assert value(FIN, cheap, A, "2026-10-30").verdict == "comprar"
+    # Earnings that do not turn into cash: accruals 25% of assets.
+    f = _with(cfo=[30e9, 33e9, 36e9, -50e9], assets=[300e9, 320e9, 300e9, 320e9])
+    v = value(f, cheap, A, "2026-10-30")
+    assert v.quality["light"] == "bad" and v.verdict == "mantener" and "devengos" in v.verdict_note

@@ -6,6 +6,7 @@ python -m macro check     # fetch every declared series once and say which fail
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import date
 from pathlib import Path
@@ -26,6 +27,8 @@ def main() -> None:
     dash.add_argument("--date", default=date.today().isoformat(), help="fecha de corte YYYY-MM-DD (default: hoy)")
     dash.add_argument("--erp", type=float, default=None, help="prima de riesgo de mercado, decimal (default: la implícita de Damodaran)")
     dash.add_argument("--out", default="reportes/dashboard.html", help="dónde escribir la página")
+    dash.add_argument("--empresas", default="reportes/empresas/empresas.json",
+                      help="valuaciones de python -m equity lista; si no existe, la vista Empresas solo muestra supuestos")
     commands.add_parser("check", help="prueba cada serie declarada en sources.SERIES")
     args = parser.parse_args()
 
@@ -33,7 +36,8 @@ def main() -> None:
         sys.exit(_check())
     if args.command == "dashboard":
         try:
-            page = build_dashboard(args.date, erp=args.erp)
+            emp = Path(args.empresas)
+            page = build_dashboard(args.date, erp=args.erp, companies=json.loads(emp.read_text()) if emp.is_file() else None)
         except sources.DataError as exc:
             print(f"error de datos: {exc}", file=sys.stderr)
             sys.exit(1)

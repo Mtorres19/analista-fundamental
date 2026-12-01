@@ -121,6 +121,7 @@ footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--grid);
   .chart.draw canvas { animation: wipe 1.5s var(--ease) both; }
   @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
   .range.grow .bar { animation: grow 1s var(--ease) both; transform-origin: left; }
+  .ff .ffbar { transform-box: fill-box; transform-origin: left; animation: grow 1s var(--ease) both; }
   @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   .dot-pulse { animation: pulse 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
   @keyframes pulse { 0% { transform: scale(1); opacity: .55; } 80%, 100% { transform: scale(3.2); opacity: 0; } }
@@ -212,3 +213,17 @@ nav.top { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
   #morelist[hidden] { display: none; }
   #morelist a { padding: 12px 18px; }
 }
+
+/* Empresas: verdict pills, quality lights, the method-by-method value chart and the company picker */
+.verdict { display: inline-block; font: 600 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 5px 9px; border-radius: 999px; border: 1px solid; }
+.verdict.good { color: var(--good); border-color: color-mix(in srgb, var(--good) 50%, transparent); }
+.verdict.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+.verdict.bad { color: #ef6b6b; border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
+.light { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.light.good { background: var(--good); } .light.warn { background: var(--warn); } .light.bad { background: var(--bad); }
+.muted { color: var(--muted); }
+td .range { margin-left: auto; }
+.ff { width: 100%; height: auto; display: block; margin-top: 8px; font-family: var(--body); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; min-width: 0; }
+.fsel { display: flex; align-items: center; gap: 10px; font: 500 12px/1 var(--mono); color: var(--muted); margin-bottom: 14px; }
+.fsel select { font: 500 14px/1.2 var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--ring); border-radius: 10px; padding: 8px 10px; max-width: 100%; }

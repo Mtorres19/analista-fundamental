@@ -18,13 +18,18 @@ import pandas as pd
 from pydantic import BaseModel
 
 from equity.data import Consensus, Financials, Market
+from equity.quality import quality
 from macro.assumptions import MarketAssumptions
 
 MARGINAL_TAX = {"USD": 0.25, "MXN": 0.30}     # federal + state in the US (Damodaran's 25%); ISR in Mexico
 GROWTH_CAP = (-0.05, 0.25)
 SALES_TO_CAPITAL_CAP = (0.5, 5.0)
-# shortcut: fixed thresholds on DCF upside; upgrade to a band that widens with the valuation's uncertainty.
-BUY, SELL = 0.20, -0.15
+# Margin of safety to call "comprar": half of the half-width of the bear-to-bull range around the base value, 10% to 35%.
+# "vender" needs 3/4 of that below. A typical spread (+-40%) gives the old fixed 20% / -15%.
+MARGIN_CAP = (0.10, 0.35)
+SELL_SHARE = 0.75
+# Bear / bull: years 1-5 growth -+4 pp, operating margin -+10% (relative), WACC +-1 pp, all at once.
+SCENARIO = {"bajista": (-0.04, 0.9, 0.01), "alcista": (0.04, 1.1, -0.01)}
 # Interest coverage -> default spread, large non-financial firms (Damodaran ratings table, Jan 2026, approximate).
 SPREADS = [(8.5, 0.0059), (6.5, 0.0070), (5.5, 0.0092), (4.25, 0.0103), (3.0, 0.0114), (2.5, 0.0130),
            (2.25, 0.0169), (2.0, 0.0193), (1.75, 0.0262), (1.5, 0.0318), (1.25, 0.0519), (0.8, 0.0861),
@@ -85,6 +90,10 @@ class Valuation(BaseModel):
     history: dict[str, list]    # fiscal years, revenue, margin for the report
     ttm_end: str | None = None  # quarter end of the trailing-twelve-month base, when there is one
     consensus: Consensus | None = None
+    scenarios: dict[str, float] = {}    # bajista / base / alcista -> value per share
+    margin_required: float = 0.20       # upside needed for "comprar"
+    quality: dict = {}                  # equity.quality.quality()
+    verdict_note: str | None = None     # why the verdict differs from what the upside alone says
 
 
 def value(f: Financials, m: Market, a: MarketAssumptions, as_of: str, peers: dict | None = None,
@@ -96,10 +105,16 @@ def value(f: Financials, m: Market, a: MarketAssumptions, as_of: str, peers: dic
     per_share = equity / x.shares
     upside = per_share / x.price - 1
     peers = peers or {}
+    scen = scenarios(x, per_share)
+    req = margin_required(scen)
+    q = quality(f)
+    verdict, note = "comprar" if upside >= req else "vender" if upside <= -SELL_SHARE * req else "mantener", None
+    if verdict == "comprar" and q["light"] == "bad":
+        verdict, note = "mantener", "Barata por DCF, pero la calidad contable está en rojo: " + "; ".join(q["concerns"]) + "."
     return Valuation(
         ticker=f.ticker, name=f.name, currency=f.currency, as_of=as_of, inputs=x, years=years,
         terminal_value=tv, pv_terminal=pv_tv, enterprise_value=ev, equity_value=equity, value_per_share=per_share,
-        upside=upside, verdict="comprar" if upside >= BUY else "vender" if upside <= SELL else "mantener",
+        upside=upside, verdict=verdict, verdict_note=note, scenarios=scen, margin_required=req, quality=q,
         comparables=comparables(f, x, peers), implied_growth=implied_growth(x), peers=peers, health=health(f),
         sensitivity={f"{dw * 100:+.0f} pp": {f"{dg * 100:+.0f} pp": round(_rerun(x, wacc=x.wacc + dw, growth=x.growth + dg), 2)
                                    for dg in (-0.05, 0.0, 0.05)} for dw in (-0.01, 0.0, 0.01)},
@@ -168,6 +183,22 @@ def project(x: Inputs) -> tuple[list[Year], float, float, float]:
     tv = nopat * (1 - x.terminal_growth / x.terminal_roic) / (x.wacc - x.terminal_growth)
     pv_tv = tv * years[-1].discount
     return years, tv, pv_tv, pv + pv_tv
+
+
+def scenarios(x: Inputs, base: float) -> dict[str, float]:
+    out = {"base": base}
+    for name, (dg, km, dw) in SCENARIO.items():
+        # The bull case may not push the WACC to the terminal growth rate (the perpetuity would blow up).
+        wacc = max(x.wacc + dw, x.terminal_growth + 0.01)
+        out[name] = _rerun(x, growth=x.growth + dg, margin=x.margin * km, wacc=wacc)
+    return {k: out[k] for k in ("bajista", "base", "alcista")}
+
+
+def margin_required(scen: dict[str, float]) -> float:
+    base = scen["base"]
+    if not base > 0:
+        return MARGIN_CAP[1]
+    return _clip((scen["alcista"] - scen["bajista"]) / (4 * base), *MARGIN_CAP)
 
 
 def comparables(f: Financials, x: Inputs, peers: dict[str, dict[str, float | None]]) -> dict[str, float]:

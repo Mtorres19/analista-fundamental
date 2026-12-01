@@ -5,6 +5,7 @@ python -m equity lista            # values every company in watchlist.toml
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import tomllib
 from datetime import date
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from equity import data
 from equity.dcf import value
-from equity.report import render
+from equity.report import render, site_card
 from macro.report import build_report
 from macro.sources import DataError
 
@@ -39,20 +40,25 @@ def main() -> None:
         macro = build_report(args.date)
     except DataError as exc:
         sys.exit(f"error de datos macro: {exc}")
-    failed = 0
+    failed, cards = 0, []
     for t in tickers:
+        cfg = watch.get(t, {})
+        if cfg.get("financiera"):   # shortcut: banks are skipped until the justified P/BV model (stage 3) lands
+            print(f"{t}: banco o aseguradora, sin modelo todavía (el DCF de flujo libre no aplica)", file=sys.stderr)
+            continue
         try:
-            _one(t, watch.get(t, {}), macro, args.date, Path(args.out), overrides)
+            cards.append(_one(t, cfg, macro, args.date, Path(args.out), overrides))
         except (DataError, ValueError) as exc:
             failed += 1
             print(f"{t}: {exc}", file=sys.stderr)
+    if args.command == "lista":   # one file the site reads: python -m macro dashboard --empresas <this>
+        Path(args.out).mkdir(parents=True, exist_ok=True)
+        (Path(args.out) / "empresas.json").write_text(json.dumps(cards, ensure_ascii=False, indent=1))
     sys.exit(1 if failed else 0)
 
 
-def _one(ticker: str, cfg: dict, macro, as_of: str, out: Path, overrides: dict) -> None:
+def _one(ticker: str, cfg: dict, macro, as_of: str, out: Path, overrides: dict) -> dict:
     market = cfg.get("mercado", "MX" if ticker.endswith(".MX") else "US")
-    if cfg.get("financiera"):
-        raise ValueError("banco o aseguradora: el DCF de flujo libre no aplica (usar descuento de dividendos)")
     fin = data.sec_financials(ticker) if market == "US" else data.yahoo_financials(ticker)
     mkt = data.market_data(ticker, BENCHMARK[market])
     a = macro.assumptions[0 if market == "US" else 1]
@@ -63,6 +69,7 @@ def _one(ticker: str, cfg: dict, macro, as_of: str, out: Path, overrides: dict) 
     stem.with_suffix(".md").write_text(render(v, a))
     stem.with_suffix(".json").write_text(v.model_dump_json(indent=2))
     print(f"{ticker}: {v.verdict} · valor {v.value_per_share:,.2f} vs precio {v.inputs.price:,.2f} ({v.upside:+.1%}) → {stem}.md")
+    return site_card(v, a, cfg)
 
 
 if __name__ == "__main__":

@@ -31,8 +31,14 @@ jobs:
         run: python -m macro check || true
         env:
           BANXICO_TOKEN: ${{ secrets.BANXICO_TOKEN }}
+      - name: Valuar empresas
+        # Una emisora que falle no debe tumbar el sitio: se publica lo que sí se valuó.
+        run: python -m equity lista --out reportes/empresas || true
+        env:
+          BANXICO_TOKEN: ${{ secrets.BANXICO_TOKEN }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
       - name: Generar dashboard
-        run: python -m macro dashboard --out site/index.html
+        run: python -m macro dashboard --out site/index.html --empresas reportes/empresas/empresas.json
         env:
           BANXICO_TOKEN: ${{ secrets.BANXICO_TOKEN }}
       - uses: actions/configure-pages@v5
